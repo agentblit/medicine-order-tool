@@ -137,6 +137,7 @@ export async function createMedicine(options: {
   name: string;
   description?: string | null;
   quantity: number;
+  amountCents: number;
 }) {
   const inserted = await db
     .insert(medicineMedicines)
@@ -145,6 +146,7 @@ export async function createMedicine(options: {
       name: options.name.trim(),
       description: options.description?.trim() ?? "",
       quantity: options.quantity,
+      amountCents: options.amountCents,
       updatedAt: new Date(),
     })
     .returning();
@@ -156,6 +158,7 @@ export async function updateMedicine(options: {
   name: string;
   description?: string | null;
   quantity: number;
+  amountCents: number;
 }) {
   const updated = await db
     .update(medicineMedicines)
@@ -163,6 +166,7 @@ export async function updateMedicine(options: {
       name: options.name.trim(),
       description: options.description?.trim() ?? "",
       quantity: options.quantity,
+      amountCents: options.amountCents,
       updatedAt: new Date(),
     })
     .where(eq(medicineMedicines.id, options.medicineId))
@@ -200,6 +204,7 @@ export async function createOrder(options: {
     medicineId: string;
     medicineName: string;
     quantity: number;
+    unitAmountCents: number;
   }>;
 }): Promise<MedicineOrderWithItems> {
   return db.transaction(async (tx) => {
@@ -226,6 +231,18 @@ export async function createOrder(options: {
       }
     }
 
+    const lineItems = options.items.map((item) => ({
+      medicineId: item.medicineId,
+      medicineName: item.medicineName,
+      quantity: item.quantity,
+      unitAmountCents: item.unitAmountCents,
+      amountCents: item.unitAmountCents * item.quantity,
+    }));
+    const totalAmountCents = lineItems.reduce(
+      (sum, item) => sum + item.amountCents,
+      0,
+    );
+
     const insertedOrders = await tx
       .insert(medicineOrders)
       .values({
@@ -234,6 +251,7 @@ export async function createOrder(options: {
         email: options.email.trim().toLowerCase(),
         userId: options.userId ?? MEDICINE_ANONYMOUS_USER_ID,
         status: "confirmed",
+        totalAmountCents,
         updatedAt: new Date(),
       })
       .returning();
@@ -243,11 +261,13 @@ export async function createOrder(options: {
     const items = await tx
       .insert(medicineOrderItems)
       .values(
-        options.items.map((item) => ({
+        lineItems.map((item) => ({
           orderId: order.id,
           medicineId: item.medicineId,
           medicineName: item.medicineName,
           quantity: item.quantity,
+          unitAmountCents: item.unitAmountCents,
+          amountCents: item.amountCents,
         })),
       )
       .returning();

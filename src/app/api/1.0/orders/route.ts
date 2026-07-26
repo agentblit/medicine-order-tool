@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { centsToAmount } from "@/lib/medicine/constants";
 import {
   getByAgentId,
   listOrdersForConnector,
@@ -58,10 +59,13 @@ export async function GET(request: Request) {
     email: order.email,
     status: order.status,
     created_at: order.createdAt.toISOString(),
+    total_amount: centsToAmount(order.totalAmountCents),
     items: order.items.map((item) => ({
       medicine_id: item.medicineId,
       medicine_name: item.medicineName,
       quantity: item.quantity,
+      unit_amount: centsToAmount(item.unitAmountCents),
+      amount: centsToAmount(item.amountCents),
     })),
   }));
 

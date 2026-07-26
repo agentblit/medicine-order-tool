@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getByAgentId } from "@/lib/medicine/repo";
-import { MEDICINE_CONNECTOR_KEY } from "@/lib/medicine/tools";
 import {
   requireSetupContext,
   type SetupContext,
@@ -52,16 +51,6 @@ export async function requireConnectorSetupAuth(
       ok: false,
       response: NextResponse.json(
         { ok: false, error: "agentId mismatch" },
-        { status: 403 },
-      ),
-    };
-  }
-
-  if (claims.connectorKey !== MEDICINE_CONNECTOR_KEY) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { ok: false, error: "connectorKey mismatch" },
         { status: 403 },
       ),
     };

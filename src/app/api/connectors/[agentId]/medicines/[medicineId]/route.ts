@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { amountToCents, centsToAmount } from "@/lib/medicine/constants";
 import {
   deleteMedicine,
   getMedicineForAgent,
@@ -13,6 +14,22 @@ import {
 type RouteContext = {
   params: Promise<{ agentId: string; medicineId: string }>;
 };
+
+function serializeMedicine(medicine: {
+  id: string;
+  name: string;
+  description: string;
+  quantity: number;
+  amountCents: number;
+}) {
+  return {
+    id: medicine.id,
+    name: medicine.name,
+    description: medicine.description,
+    quantity: medicine.quantity,
+    amount: centsToAmount(medicine.amountCents),
+  };
+}
 
 export async function PUT(request: Request, context: RouteContext) {
   const { agentId, medicineId } = await context.params;
@@ -56,8 +73,12 @@ export async function PUT(request: Request, context: RouteContext) {
       name: bodyParse.data.name,
       description: bodyParse.data.description,
       quantity: bodyParse.data.quantity,
+      amountCents: amountToCents(bodyParse.data.amount),
     });
-    return NextResponse.json({ ok: true, medicine: updated });
+    return NextResponse.json({
+      ok: true,
+      medicine: updated ? serializeMedicine(updated) : null,
+    });
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Failed to update medicine";

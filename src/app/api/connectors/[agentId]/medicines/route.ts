@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { amountToCents, centsToAmount } from "@/lib/medicine/constants";
 import { createMedicine, listMedicines } from "@/lib/medicine/repo";
 import { medicineSchema } from "@/lib/medicine/tools";
 import {
@@ -9,6 +10,22 @@ import {
 type RouteContext = {
   params: Promise<{ agentId: string }>;
 };
+
+function serializeMedicine(medicine: {
+  id: string;
+  name: string;
+  description: string;
+  quantity: number;
+  amountCents: number;
+}) {
+  return {
+    id: medicine.id,
+    name: medicine.name,
+    description: medicine.description,
+    quantity: medicine.quantity,
+    amount: centsToAmount(medicine.amountCents),
+  };
+}
 
 export async function GET(request: Request, context: RouteContext) {
   const { agentId } = await context.params;
@@ -32,7 +49,7 @@ export async function GET(request: Request, context: RouteContext) {
   return NextResponse.json({
     ok: true,
     storeLabel: ownership.connector.storeLabel,
-    medicines,
+    medicines: medicines.map(serializeMedicine),
   });
 }
 
@@ -79,8 +96,12 @@ export async function POST(request: Request, context: RouteContext) {
       name: bodyParse.data.name,
       description: bodyParse.data.description,
       quantity: bodyParse.data.quantity,
+      amountCents: amountToCents(bodyParse.data.amount),
     });
-    return NextResponse.json({ ok: true, medicine });
+    return NextResponse.json({
+      ok: true,
+      medicine: serializeMedicine(medicine),
+    });
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Failed to create medicine";

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { centsToAmount } from "@/lib/medicine/constants";
 import {
   getConnectorWithMedicines,
   upsert,
@@ -40,6 +41,7 @@ export async function GET(request: Request, context: RouteContext) {
         name: medicine.name,
         description: medicine.description,
         quantity: medicine.quantity,
+        amount: centsToAmount(medicine.amountCents),
       })),
     },
   });

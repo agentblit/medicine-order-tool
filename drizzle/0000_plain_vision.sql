@@ -16,6 +16,7 @@ CREATE TABLE "medicine"."medicines" (
 	"name" varchar(255) NOT NULL,
 	"description" text DEFAULT '' NOT NULL,
 	"quantity" integer DEFAULT 0 NOT NULL,
+	"amount_cents" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -25,7 +26,9 @@ CREATE TABLE "medicine"."order_items" (
 	"order_id" uuid NOT NULL,
 	"medicine_id" uuid NOT NULL,
 	"medicine_name" varchar(255) NOT NULL,
-	"quantity" integer NOT NULL
+	"quantity" integer NOT NULL,
+	"unit_amount_cents" integer DEFAULT 0 NOT NULL,
+	"amount_cents" integer DEFAULT 0 NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "medicine"."orders" (
@@ -35,6 +38,7 @@ CREATE TABLE "medicine"."orders" (
 	"email" varchar(255) NOT NULL,
 	"user_id" varchar(64) DEFAULT 'anonymous' NOT NULL,
 	"status" varchar(20) DEFAULT 'confirmed' NOT NULL,
+	"total_amount_cents" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );

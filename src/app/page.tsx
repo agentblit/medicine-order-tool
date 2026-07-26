@@ -11,6 +11,7 @@ import {
 import { useRouter, useSearchParams } from "next/navigation";
 import { MedicineManager } from "@/components/medicine-manager";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { formatAmount } from "@/lib/medicine/constants";
 import { MEDICINE_CONNECTOR_KEY } from "@/lib/medicine/tools";
 import { authClient } from "@/lib/auth-client";
 import { ChevronRight, Link2, Pill } from "lucide-react";
@@ -25,6 +26,25 @@ type MedicineRow = {
   name: string;
   description?: string | null;
   quantity: number;
+  amount: number;
+};
+
+type OrderItemRow = {
+  medicineId: string;
+  medicineName: string;
+  quantity: number;
+  unitAmount: number;
+  amount: number;
+};
+
+type OrderRow = {
+  id: string;
+  name: string;
+  email: string;
+  status: string;
+  createdAt: string;
+  totalAmount: number;
+  items: OrderItemRow[];
 };
 
 function connectorQuery(agentId: string) {
@@ -32,6 +52,15 @@ function connectorQuery(agentId: string) {
     agentId,
     connectorKey: MEDICINE_CONNECTOR_KEY,
   }).toString();
+}
+
+function formatOrderTime(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
 }
 
 function DashboardShell({
@@ -90,6 +119,7 @@ function DashboardContent() {
   const [error, setError] = useState("");
   const [connectors, setConnectors] = useState<ConnectorSummary[]>([]);
   const [medicines, setMedicines] = useState<MedicineRow[]>([]);
+  const [orders, setOrders] = useState<OrderRow[]>([]);
   const [storeLabel, setStoreLabel] = useState("Pharmacy");
   const [pendingAction, setPendingAction] = useState<string | null>(null);
 
@@ -139,11 +169,18 @@ function DashboardContent() {
     setPendingAction("medicines");
     setError("");
     try {
-      const res = await fetch(
-        `/api/connectors/${encodeURIComponent(agentId)}?${connectorQuery(agentId)}`,
-        { credentials: "include" },
-      );
-      const data = (await res.json()) as {
+      const [connectorRes, ordersRes] = await Promise.all([
+        fetch(
+          `/api/connectors/${encodeURIComponent(agentId)}?${connectorQuery(agentId)}`,
+          { credentials: "include" },
+        ),
+        fetch(
+          `/api/connectors/${encodeURIComponent(agentId)}/orders?${connectorQuery(agentId)}`,
+          { credentials: "include" },
+        ),
+      ]);
+
+      const data = (await connectorRes.json()) as {
         ok?: boolean;
         error?: string;
         connector?: {
@@ -151,16 +188,28 @@ function DashboardContent() {
           medicines: MedicineRow[];
         } | null;
       };
-      if (!res.ok || !data.ok) {
+      if (!connectorRes.ok || !data.ok) {
         throw new Error(data.error ?? "Failed to load connector");
       }
+
+      const ordersData = (await ordersRes.json()) as {
+        ok?: boolean;
+        error?: string;
+        orders?: OrderRow[];
+      };
+      if (!ordersRes.ok || !ordersData.ok) {
+        throw new Error(ordersData.error ?? "Failed to load orders");
+      }
+
       if (!data.connector) {
         setMedicines([]);
+        setOrders([]);
         setStoreLabel("Pharmacy");
         return;
       }
       setStoreLabel(data.connector.storeLabel);
       setMedicines(data.connector.medicines);
+      setOrders(ordersData.orders ?? []);
     } catch (loadError) {
       setError(
         loadError instanceof Error
@@ -168,6 +217,7 @@ function DashboardContent() {
           : "Failed to load connector",
       );
       setMedicines([]);
+      setOrders([]);
     } finally {
       setPendingAction(null);
     }
@@ -188,6 +238,7 @@ function DashboardContent() {
     if (!isAuthenticated || !agentIdParam) {
       queueMicrotask(() => {
         setMedicines([]);
+        setOrders([]);
       });
       return;
     }
@@ -205,6 +256,7 @@ function DashboardContent() {
     name: string;
     description: string;
     quantity: number;
+    amount: number;
   }) {
     if (!agentIdParam) return;
     setPendingAction("add-medicine");
@@ -220,6 +272,7 @@ function DashboardContent() {
             name: input.name,
             description: input.description || undefined,
             quantity: input.quantity,
+            amount: input.amount,
           }),
         },
       );
@@ -251,6 +304,7 @@ function DashboardContent() {
     name: string;
     description: string;
     quantity: number;
+    amount: number;
   }) {
     if (!agentIdParam) return;
     setPendingAction(`edit-medicine:${input.medicineId}`);
@@ -266,6 +320,7 @@ function DashboardContent() {
             name: input.name,
             description: input.description || undefined,
             quantity: input.quantity,
+            amount: input.amount,
           }),
         },
       );
@@ -402,7 +457,7 @@ function DashboardContent() {
           )}
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-8">
           <div>
             <button
               type="button"
@@ -415,7 +470,7 @@ function DashboardContent() {
               {selectedConnector?.storeLabel ?? storeLabel}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Add or update medicines and stock quantities.
+              Manage stock and review placed orders.
             </p>
           </div>
 
@@ -428,6 +483,68 @@ function DashboardContent() {
             onDelete={handleDeleteMedicine}
             onValidationError={setError}
           />
+
+          <section>
+            <h2 className="mb-3 text-sm font-semibold text-foreground">
+              Orders
+            </h2>
+            {pendingAction === "medicines" ? (
+              <p className="text-sm text-muted-foreground">Loading…</p>
+            ) : orders.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border px-6 py-10 text-center">
+                <p className="text-sm text-muted-foreground">No orders yet.</p>
+              </div>
+            ) : (
+              <ul className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+                {orders.map((order, index) => (
+                  <li
+                    key={order.id}
+                    className={`px-4 py-3.5 ${
+                      index !== 0 ? "border-t border-border" : ""
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-foreground">
+                          {order.name}
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {order.email}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-xs font-medium capitalize text-foreground">
+                          {order.status}
+                        </p>
+                        <p className="mt-0.5 text-xs font-medium tabular-nums text-foreground">
+                          {formatAmount(Math.round(order.totalAmount * 100))}
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {formatOrderTime(order.createdAt)}
+                        </p>
+                      </div>
+                    </div>
+                    <ul className="mt-2 space-y-1">
+                      {order.items.map((item) => (
+                        <li
+                          key={`${order.id}-${item.medicineId}`}
+                          className="flex items-center justify-between gap-3 text-xs text-muted-foreground"
+                        >
+                          <span className="min-w-0 truncate text-foreground">
+                            {item.medicineName}
+                          </span>
+                          <span className="shrink-0 tabular-nums">
+                            ×{item.quantity} ·{" "}
+                            {formatAmount(Math.round(item.amount * 100))}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
       )}
     </DashboardShell>

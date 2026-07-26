@@ -12,7 +12,6 @@ import {
 import { useRouter, useSearchParams } from "next/navigation";
 import { MedicineManager } from "@/components/medicine-manager";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { MEDICINE_CONNECTOR_KEY } from "@/lib/medicine/tools";
 import { authClient } from "@/lib/auth-client";
 import { Pill } from "lucide-react";
 
@@ -23,6 +22,7 @@ type MedicineRow = {
   name: string;
   description?: string | null;
   quantity: number;
+  amount: number;
 };
 
 type ConnectorConfig = {
@@ -185,7 +185,6 @@ function SetupContent() {
 
   const claims = useMemo<SetupClaims | null>(() => {
     if (!agentId || !connectorKey) return null;
-    if (connectorKey !== MEDICINE_CONNECTOR_KEY) return null;
     return { agentId, connectorKey };
   }, [agentId, connectorKey]);
 
@@ -258,11 +257,7 @@ function SetupContent() {
     }
     if (!claims) {
       setLoading(false);
-      setError(
-        connectorKey && connectorKey !== MEDICINE_CONNECTOR_KEY
-          ? "Invalid connectorKey"
-          : "Missing agentId or connectorKey",
-      );
+      setError("Missing agentId or connectorKey");
       return;
     }
     queueMicrotask(() => {
@@ -275,7 +270,6 @@ function SetupContent() {
     loadConnector,
     router,
     setupReturnPath,
-    connectorKey,
   ]);
 
   async function saveConfig(event: FormEvent) {
@@ -318,6 +312,7 @@ function SetupContent() {
     name: string;
     description: string;
     quantity: number;
+    amount: number;
   }) {
     if (!claims) return;
     setPendingAction("add-medicine");
@@ -333,6 +328,7 @@ function SetupContent() {
             name: input.name,
             description: input.description || undefined,
             quantity: input.quantity,
+            amount: input.amount,
           }),
         },
       );
@@ -364,6 +360,7 @@ function SetupContent() {
     name: string;
     description: string;
     quantity: number;
+    amount: number;
   }) {
     if (!claims) return;
     setPendingAction(`edit-medicine:${input.medicineId}`);
@@ -379,6 +376,7 @@ function SetupContent() {
             name: input.name,
             description: input.description || undefined,
             quantity: input.quantity,
+            amount: input.amount,
           }),
         },
       );

@@ -1,3 +1,4 @@
+import { centsToAmount } from "@/lib/medicine/constants";
 import {
   createOrder,
   getByAgentId,
@@ -54,23 +55,79 @@ async function searchMedicineTool(options: {
   }
 
   const connector = await assertConfiguredConnector(options.agentId);
-  const medicines = await searchMedicines({
-    connectorId: connector.id,
-    query: parsed.data.query,
-  });
+
+  const searchRequests =
+    parsed.data.items && parsed.data.items.length > 0
+      ? parsed.data.items
+      : [
+          {
+            query: parsed.data.query!.trim(),
+            quantity: parsed.data.quantity,
+          },
+        ];
+
+  type ListedMedicine = {
+    id: string;
+    name: string;
+    description: string;
+    quantity: number;
+    amount: number;
+    requested_quantity?: number;
+  };
+
+  const byId = new Map<string, ListedMedicine>();
+
+  for (const request of searchRequests) {
+    const matches = await searchMedicines({
+      connectorId: connector.id,
+      query: request.query,
+    });
+    const best = pickBestMatch(matches, request.query);
+    if (!best) continue;
+
+    const existing = byId.get(best.id);
+    const requested =
+      request.quantity != null
+        ? Math.min(request.quantity, Math.max(0, best.quantity))
+        : existing?.requested_quantity;
+
+    byId.set(best.id, {
+      id: best.id,
+      name: best.name,
+      description: best.description,
+      quantity: best.quantity,
+      amount: centsToAmount(best.amountCents),
+      ...(requested != null && requested > 0
+        ? { requested_quantity: requested }
+        : {}),
+    });
+  }
+
+  const medicines = Array.from(byId.values());
 
   return mcpStyleResult({
     ok: true,
     store_label: connector.storeLabel,
-    query: parsed.data.query,
     count: medicines.length,
-    medicines: medicines.map((medicine) => ({
-      id: medicine.id,
-      name: medicine.name,
-      description: medicine.description,
-      quantity: medicine.quantity,
-    })),
+    medicines,
   });
+}
+
+function pickBestMatch<
+  T extends { name: string },
+>(medicines: T[], query: string): T | null {
+  if (medicines.length === 0) return null;
+  const q = query.trim().toLowerCase();
+  if (!q) return medicines[0];
+
+  const exact = medicines.find((med) => med.name.trim().toLowerCase() === q);
+  if (exact) return exact;
+
+  const includes = medicines.find((med) => {
+    const name = med.name.trim().toLowerCase();
+    return name.includes(q) || q.includes(name);
+  });
+  return includes ?? medicines[0];
 }
 
 async function orderMedicinesTool(options: {
@@ -89,6 +146,7 @@ async function orderMedicinesTool(options: {
     medicineId: string;
     medicineName: string;
     quantity: number;
+    unitAmountCents: number;
   }> = [];
 
   for (const item of parsed.data.items) {
@@ -105,6 +163,7 @@ async function orderMedicinesTool(options: {
       medicineId: medicine.id,
       medicineName: medicine.name,
       quantity: item.quantity,
+      unitAmountCents: medicine.amountCents,
     });
   }
 
@@ -122,10 +181,13 @@ async function orderMedicinesTool(options: {
     name: order.name,
     email: order.email,
     created_at: order.createdAt.toISOString(),
+    total_amount: centsToAmount(order.totalAmountCents),
     items: order.items.map((item) => ({
       medicine_id: item.medicineId,
       medicine_name: item.medicineName,
       quantity: item.quantity,
+      unit_amount: centsToAmount(item.unitAmountCents),
+      amount: centsToAmount(item.amountCents),
     })),
   });
 }

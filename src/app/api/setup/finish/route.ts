@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { MEDICINE_CONNECTOR_KEY } from "@/lib/medicine/tools";
 import { requireSetupContext } from "@/lib/auth/http-connector-auth";
 import { authErrorResponse } from "@/lib/auth/http";
 import { requireAuth } from "@/lib/auth/requireAuth";
@@ -27,13 +26,6 @@ export async function GET(request: Request) {
     );
   }
 
-  if (claims.connectorKey !== MEDICINE_CONNECTOR_KEY) {
-    return NextResponse.json(
-      { ok: false, error: "connectorKey mismatch" },
-      { status: 403 },
-    );
-  }
-
   const appUrl = process.env.AGENTBLIT_APP_URL?.trim().replace(/\/$/, "");
   if (!appUrl) {
     return NextResponse.json(
@@ -42,6 +34,6 @@ export async function GET(request: Request) {
     );
   }
 
-  const redirectTo = `${appUrl}/api/http-connectors/setup-complete?agentId=${encodeURIComponent(claims.agentId)}&connectorKey=${encodeURIComponent(MEDICINE_CONNECTOR_KEY)}`;
+  const redirectTo = `${appUrl}/api/http-connectors/setup-complete?agentId=${encodeURIComponent(claims.agentId)}&connectorKey=${encodeURIComponent(claims.connectorKey)}`;
   return NextResponse.redirect(redirectTo);
 }

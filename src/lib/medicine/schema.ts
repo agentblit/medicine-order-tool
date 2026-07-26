@@ -41,6 +41,8 @@ export const medicineMedicines = medicineSchema.table(
     name: varchar("name", { length: 255 }).notNull(),
     description: text("description").notNull().default(""),
     quantity: integer("quantity").notNull().default(0),
+    /** Unit price in minor currency units (cents). */
+    amountCents: integer("amount_cents").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -68,6 +70,8 @@ export const medicineOrders = medicineSchema.table(
     email: varchar("email", { length: 255 }).notNull(),
     userId: varchar("user_id", { length: 64 }).notNull().default("anonymous"),
     status: varchar("status", { length: 20 }).notNull().default("confirmed"),
+    /** Order total in minor currency units (cents). */
+    totalAmountCents: integer("total_amount_cents").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -93,6 +97,10 @@ export const medicineOrderItems = medicineSchema.table(
       .references(() => medicineMedicines.id, { onDelete: "restrict" }),
     medicineName: varchar("medicine_name", { length: 255 }).notNull(),
     quantity: integer("quantity").notNull(),
+    /** Unit price snapshot in cents at order time. */
+    unitAmountCents: integer("unit_amount_cents").notNull().default(0),
+    /** Line total in cents (quantity * unitAmountCents). */
+    amountCents: integer("amount_cents").notNull().default(0),
   },
   (t) => [
     index("medicine_order_items_order_id_idx").on(t.orderId),

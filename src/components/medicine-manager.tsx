@@ -2,12 +2,14 @@
 
 import { Pencil, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { formatAmount } from "@/lib/medicine/constants";
 
 export type MedicineManagerItem = {
   id: string;
   name: string;
   description?: string | null;
   quantity: number;
+  amount: number;
 };
 
 type MedicineManagerProps = {
@@ -20,12 +22,14 @@ type MedicineManagerProps = {
     name: string;
     description: string;
     quantity: number;
+    amount: number;
   }) => void | Promise<void>;
   onUpdate: (input: {
     medicineId: string;
     name: string;
     description: string;
     quantity: number;
+    amount: number;
   }) => void | Promise<void>;
   onDelete: (medicineId: string) => void | Promise<void>;
   onValidationError?: (message: string) => void;
@@ -45,10 +49,12 @@ export function MedicineManager({
   const [newName, setNewName] = useState("");
   const [newDescription, setNewDescription] = useState("");
   const [newQuantity, setNewQuantity] = useState("0");
+  const [newAmount, setNewAmount] = useState("0");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editQuantity, setEditQuantity] = useState("0");
+  const [editAmount, setEditAmount] = useState("0");
 
   const isBusy = disabled || pendingAction !== null;
 
@@ -67,6 +73,12 @@ export function MedicineManager({
     return Number(trimmed);
   }
 
+  function parseAmount(raw: string): number | null {
+    const trimmed = raw.trim();
+    if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return null;
+    return Number(trimmed);
+  }
+
   async function handleAdd(event: FormEvent) {
     event.preventDefault();
     if (!newName.trim()) {
@@ -78,15 +90,22 @@ export function MedicineManager({
       onValidationError?.("Quantity must be a non-negative integer");
       return;
     }
+    const amount = parseAmount(newAmount);
+    if (amount === null) {
+      onValidationError?.("Amount must be a non-negative number (e.g. 12.50)");
+      return;
+    }
     try {
       await onAdd({
         name: newName.trim(),
         description: newDescription.trim(),
         quantity,
+        amount,
       });
       setNewName("");
       setNewDescription("");
       setNewQuantity("0");
+      setNewAmount("0");
     } catch {
       // Parent reports the error.
     }
@@ -97,6 +116,7 @@ export function MedicineManager({
     setEditName(medicine.name);
     setEditDescription(medicine.description ?? "");
     setEditQuantity(String(medicine.quantity));
+    setEditAmount(formatAmount(Math.round(medicine.amount * 100)));
   }
 
   function cancelEdit() {
@@ -104,6 +124,7 @@ export function MedicineManager({
     setEditName("");
     setEditDescription("");
     setEditQuantity("0");
+    setEditAmount("0");
   }
 
   async function handleSave(event: FormEvent) {
@@ -118,12 +139,18 @@ export function MedicineManager({
       onValidationError?.("Quantity must be a non-negative integer");
       return;
     }
+    const amount = parseAmount(editAmount);
+    if (amount === null) {
+      onValidationError?.("Amount must be a non-negative number (e.g. 12.50)");
+      return;
+    }
     try {
       await onUpdate({
         medicineId: editingId,
         name: editName.trim(),
         description: editDescription.trim(),
         quantity,
+        amount,
       });
       cancelEdit();
     } catch {
@@ -155,18 +182,32 @@ export function MedicineManager({
             disabled={isBusy}
             rows={3}
           />
-          <input
-            id="medicine-quantity"
-            className={inputCls}
-            type="number"
-            min={0}
-            step={1}
-            value={newQuantity}
-            onChange={(event) => setNewQuantity(event.target.value)}
-            placeholder="Quantity"
-            disabled={isBusy}
-            aria-label="Quantity"
-          />
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              id="medicine-quantity"
+              className={inputCls}
+              type="number"
+              min={0}
+              step={1}
+              value={newQuantity}
+              onChange={(event) => setNewQuantity(event.target.value)}
+              placeholder="Quantity"
+              disabled={isBusy}
+              aria-label="Quantity"
+            />
+            <input
+              id="medicine-amount"
+              className={inputCls}
+              type="number"
+              min={0}
+              step="0.01"
+              value={newAmount}
+              onChange={(event) => setNewAmount(event.target.value)}
+              placeholder="Amount"
+              disabled={isBusy}
+              aria-label="Amount"
+            />
+          </div>
           <div className="flex justify-end">
             <button
               type="submit"
@@ -224,17 +265,34 @@ export function MedicineManager({
                         aria-label="Medicine description"
                         rows={3}
                       />
-                      <input
-                        className={inputCls}
-                        type="number"
-                        min={0}
-                        step={1}
-                        value={editQuantity}
-                        onChange={(event) => setEditQuantity(event.target.value)}
-                        placeholder="Quantity"
-                        disabled={isBusy}
-                        aria-label="Quantity"
-                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          className={inputCls}
+                          type="number"
+                          min={0}
+                          step={1}
+                          value={editQuantity}
+                          onChange={(event) =>
+                            setEditQuantity(event.target.value)
+                          }
+                          placeholder="Quantity"
+                          disabled={isBusy}
+                          aria-label="Quantity"
+                        />
+                        <input
+                          className={inputCls}
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={editAmount}
+                          onChange={(event) =>
+                            setEditAmount(event.target.value)
+                          }
+                          placeholder="Amount"
+                          disabled={isBusy}
+                          aria-label="Amount"
+                        />
+                      </div>
                       <div className="flex gap-2 pt-1">
                         <button
                           type="submit"
@@ -272,7 +330,8 @@ export function MedicineManager({
                         {medicine.name}
                       </p>
                       <p className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
-                        Qty {medicine.quantity}
+                        {formatAmount(Math.round(medicine.amount * 100))} · Qty{" "}
+                        {medicine.quantity}
                       </p>
                     </div>
                     {medicine.description ? (
