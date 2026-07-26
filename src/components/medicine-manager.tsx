@@ -48,13 +48,13 @@ export function MedicineManager({
 }: MedicineManagerProps) {
   const [newName, setNewName] = useState("");
   const [newDescription, setNewDescription] = useState("");
-  const [newQuantity, setNewQuantity] = useState("0");
-  const [newAmount, setNewAmount] = useState("0");
+  const [newQuantity, setNewQuantity] = useState("");
+  const [newAmount, setNewAmount] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
-  const [editQuantity, setEditQuantity] = useState("0");
-  const [editAmount, setEditAmount] = useState("0");
+  const [editQuantity, setEditQuantity] = useState("");
+  const [editAmount, setEditAmount] = useState("");
 
   const isBusy = disabled || pendingAction !== null;
 
@@ -104,8 +104,8 @@ export function MedicineManager({
       });
       setNewName("");
       setNewDescription("");
-      setNewQuantity("0");
-      setNewAmount("0");
+      setNewQuantity("");
+      setNewAmount("");
     } catch {
       // Parent reports the error.
     }
@@ -123,8 +123,8 @@ export function MedicineManager({
     setEditingId(null);
     setEditName("");
     setEditDescription("");
-    setEditQuantity("0");
-    setEditAmount("0");
+    setEditQuantity("");
+    setEditAmount("");
   }
 
   async function handleSave(event: FormEvent) {
