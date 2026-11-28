@@ -7,6 +7,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -197,6 +198,7 @@ function SetupContent() {
   }, [agentId, connectorKey]);
 
   const { data: session, isPending: sessionPending } = authClient.useSession();
+  const signingOutRef = useRef(false);
   const isAuthenticated = Boolean(session?.user);
 
   const [step, setStep] = useState<Step>("config");
@@ -248,11 +250,9 @@ function SetupContent() {
   }, [claims]);
 
   useEffect(() => {
-    if (sessionPending) return;
+    if (sessionPending || signingOutRef.current) return;
     if (!isAuthenticated) {
-      router.replace(
-        `/login?next=${encodeURIComponent(setupReturnPath)}`,
-      );
+      window.location.assign(`/login?next=${encodeURIComponent(setupReturnPath)}`);
       return;
     }
     if (!claims) {
@@ -475,8 +475,12 @@ function SetupContent() {
   }
 
   async function switchAccount() {
-    await authClient.signOut();
-    router.replace(`/login?next=${encodeURIComponent(setupReturnPath)}`);
+    signingOutRef.current = true;
+    // Ends the Agentblit session too, so the user can pick another account.
+    const { data } = await authClient.signOut({ disableRedirect: true });
+    window.location.assign(
+      data?.url ?? `/login?next=${encodeURIComponent(setupReturnPath)}`,
+    );
   }
 
   if (sessionPending || (isAuthenticated && loading && !error)) {

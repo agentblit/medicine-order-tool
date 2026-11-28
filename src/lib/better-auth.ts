@@ -1,6 +1,8 @@
 import { betterAuth } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
+import { genericOAuth } from "better-auth/plugins";
 import { Pool } from "pg";
+import { agentblitOAuthConfig, AGENTBLIT_PROVIDER_ID } from "@/lib/agentblit-oauth";
 
 // Real Pool instance required — better-auth detects the pg adapter via instanceof.
 // Placeholder URL is only for `next build` when DATABASE_URL is unset.
@@ -11,29 +13,27 @@ const pool = new Pool({
   options: "-c search_path=auth",
 });
 
+// Users only ever sign in with their Agentblit account.
 export const auth = betterAuth({
   baseURL: process.env.PUBLIC_BASE_URL,
   secret: process.env.BETTER_AUTH_SECRET,
   database: pool,
-  emailAndPassword: {
-    enabled: true,
-    minPasswordLength: 8,
+  account: {
+    // Users created before Agentblit login keep their data: the first Agentblit
+    // sign-in with the same email links to the existing user.
+    accountLinking: {
+      enabled: true,
+      trustedProviders: [AGENTBLIT_PROVIDER_ID],
+    },
   },
   // Avoid colliding with default `better-auth.*` cookies on localhost.
   advanced: {
     cookiePrefix: "medicine-order-tool",
   },
-  databaseHooks: {
-    user: {
-      create: {
-        after: async (user) => {
-          await pool.query(
-            `UPDATE auth."user" SET "emailVerified" = true WHERE id = $1`,
-            [user.id],
-          );
-        },
-      },
-    },
-  },
-  plugins: [nextCookies()],
+  plugins: [
+    genericOAuth({
+      config: [agentblitOAuthConfig()],
+    }),
+    nextCookies(),
+  ],
 });

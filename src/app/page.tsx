@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -113,6 +114,7 @@ function DashboardContent() {
   const agentIdParam = searchParams.get("connector")?.trim() ?? "";
 
   const { data: session, isPending: sessionPending } = authClient.useSession();
+  const signingOutRef = useRef(false);
   const isAuthenticated = Boolean(session?.user);
 
   const [loading, setLoading] = useState(true);
@@ -224,9 +226,9 @@ function DashboardContent() {
   }, []);
 
   useEffect(() => {
-    if (sessionPending) return;
+    if (sessionPending || signingOutRef.current) return;
     if (!isAuthenticated) {
-      router.replace("/login?next=" + encodeURIComponent("/"));
+      window.location.assign("/login?next=" + encodeURIComponent("/"));
       return;
     }
     queueMicrotask(() => {
@@ -248,8 +250,10 @@ function DashboardContent() {
   }, [isAuthenticated, agentIdParam, loadConnectorDetail]);
 
   async function signOut() {
-    await authClient.signOut();
-    router.replace("/login");
+    signingOutRef.current = true;
+    // Ends the Agentblit session too (RP-initiated logout), then returns to /login.
+    const { data } = await authClient.signOut({ disableRedirect: true });
+    window.location.assign(data?.url ?? "/login");
   }
 
   async function handleAddMedicine(input: {

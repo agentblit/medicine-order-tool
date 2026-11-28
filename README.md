@@ -61,13 +61,21 @@ pnpm dev   # re-applies migrations
 | Variable | Purpose |
 |----------|---------|
 | `DATABASE_URL` | Postgres connection |
-| `AGENTBLIT_APP_URL` | Post-setup redirect base |
+| `AGENTBLIT_APP_URL` | Agentblit console URL: OIDC issuer for sign-in and post-setup redirect base |
 | `PUBLIC_BASE_URL` | App base URL (setup `configuration_url`, Better Auth) |
-| `BETTER_AUTH_SECRET` | Better Auth signing secret (required) |
+| `BETTER_AUTH_SECRET` | Better Auth signing secret (required, 32+ random bytes: `openssl rand -base64 32`) |
+| `AGENTBLIT_CLIENT_ID` | OAuth client id for "Login with Agentblit" (`medicine-order-tool`) |
+| `AGENTBLIT_CLIENT_SECRET` | OAuth client secret, printed once by `pnpm oauth:seed` in the console repo |
+
+Sign-in is "Login with Agentblit" only; there is no email/password sign-up.
 
 ## Build and push
 
 ```bash
 docker build --platform linux/amd64 -t registry.agentblit.com/medicine-order-tool:latest .
 docker push registry.agentblit.com/medicine-order-tool:latest
+kubectl rollout restart deployment/medicine-order-tool -n internal
 ```
+
+Runs in the `internal` namespace from `infra/prod/internal/tools/medicine-order-tool.yaml`
+(app + Postgres), served at `https://medicine-order-tool.agentblit.com`.
