@@ -69,13 +69,23 @@ pnpm dev   # re-applies migrations
 
 Sign-in is "Login with Agentblit" only; there is no email/password sign-up.
 
-## Build and push
+## Production deploy
+
+Runs in every region (India, US, Singapore) at `https://medicine-order-tool.<region>.agentblit.com`
+(app + Postgres), from `infra/regions/base/connectors/medicine-order-tool.yaml`. Secrets go in
+`infra/regions/<region>/connectors/medicine-order-tool-secret.yaml` (copy
+`infra/regions/base/connectors/medicine-order-tool-secret.example.yaml`); "Login with Agentblit" uses
+that region's console, which has its own OAuth client for `medicine-order-tool`.
+
+The image is pinned to a git commit tag:
 
 ```bash
-docker build --platform linux/amd64 -t registry.agentblit.com/medicine-order-tool:latest .
-docker push registry.agentblit.com/medicine-order-tool:latest
-kubectl rollout restart deployment/medicine-order-tool -n internal
+cd medicine-order-tool
+tag=$(git rev-parse --short HEAD)
+docker build --platform linux/amd64 -t registry.agentblit.com/medicine-order-tool:$tag .
+docker push registry.agentblit.com/medicine-order-tool:$tag
+# set the tag in infra/regions/base/connectors/medicine-order-tool.yaml, then from infra/:
+for r in in us sg; do ./regions/apply.sh $r; done
 ```
 
-Runs in the `internal` namespace from `infra/prod/internal/tools/medicine-order-tool.yaml`
-(app + Postgres), served at `https://medicine-order-tool.agentblit.com`.
+Health: `https://medicine-order-tool.in.agentblit.com/api/health` (likewise `.us.` and `.sg.`).
