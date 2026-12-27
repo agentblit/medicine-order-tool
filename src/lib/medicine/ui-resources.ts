@@ -23,6 +23,10 @@ const APP_BRIDGE_HELPER = `
       else p.resolve(data.result);
       return;
     }
+    if (data.method === "ui/resource-teardown") {
+      post({ jsonrpc: "2.0", id: data.id, result: {} });
+      return;
+    }
     if (data.method === "ui/notifications/tool-input") {
       window.__onToolInput && window.__onToolInput(data.params || {});
     }
@@ -71,12 +75,19 @@ const APP_BRIDGE_HELPER = `
     updateModelContext: function (context) {
       return request("ui/update-model-context", context || {});
     },
+    // Posts a user message, which makes the agent answer.
+    sendMessage: function (text) {
+      return request("ui/message", {
+        role: "user",
+        content: [{ type: "text", text: text }]
+      });
+    },
     notifySize: reportSize,
     ready: function () {
       return request("ui/initialize", {
         protocolVersion: "2026-01-26",
         appCapabilities: { availableDisplayModes: ["inline"] },
-        clientInfo: { name: "medicine-mcp-app", version: "1.0.0" },
+        appInfo: { name: "medicine-mcp-app", version: "1.0.0" },
       }).then(function (result) {
         post({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
         return result;
@@ -524,7 +535,6 @@ export const ORDER_HTML = wrapHtml(
         return window.McpAppBridge.updateModelContext({
           content: [{ type: "text", text: summary }],
           structuredContent: {
-            uiComplete: true,
             action: "medicine_ordered",
             order_id: order.order_id,
             name: name,
@@ -532,6 +542,8 @@ export const ORDER_HTML = wrapHtml(
             total_amount: order.total_amount != null ? order.total_amount : t.totalAmount,
             items: order.items || t.items
           }
+        }).then(function () {
+          return window.McpAppBridge.sendMessage(summary);
         }).catch(function () {
           // Order already succeeded; context sync is best-effort.
         });
