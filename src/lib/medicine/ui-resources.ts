@@ -8,6 +8,7 @@ const APP_BRIDGE_HELPER = `
 (function () {
   var nextId = 1;
   var pending = {};
+  var teardownId = null;
 
   function post(msg) {
     window.parent.postMessage(msg, "*");
@@ -16,11 +17,17 @@ const APP_BRIDGE_HELPER = `
   window.addEventListener("message", function (event) {
     var data = event.data;
     if (!data || data.jsonrpc !== "2.0") return;
-    if (data.id != null && pending[data.id]) {
+    if (!data.method && data.id != null && pending[data.id]) {
       var p = pending[data.id];
       delete pending[data.id];
       if (data.error) p.reject(new Error(data.error.message || "RPC error"));
       else p.resolve(data.result);
+      finishTeardown();
+      return;
+    }
+    if (data.method === "ui/resource-teardown") {
+      teardownId = data.id;
+      finishTeardown();
       return;
     }
     if (data.method === "ui/notifications/tool-input") {
@@ -37,6 +44,15 @@ const APP_BRIDGE_HELPER = `
       pending[id] = { resolve: resolve, reject: reject };
       post({ jsonrpc: "2.0", id: id, method: method, params: params || {} });
     });
+  }
+
+  // Answers once the app's own requests, and any that follow from them, are done.
+  function finishTeardown() {
+    setTimeout(function () {
+      if (teardownId == null || Object.keys(pending).length > 0) return;
+      post({ jsonrpc: "2.0", id: teardownId, result: {} });
+      teardownId = null;
+    }, 0);
   }
 
   function reportSize() {
@@ -66,17 +82,58 @@ const APP_BRIDGE_HELPER = `
 
   window.McpAppBridge = {
     callTool: function (name, args) {
-      return request("tools/call", { name: name, arguments: args || {} });
+      return request("tools/call", { name: name, arguments: args || {} }).then(function (result) {
+        if (result && result.isError) {
+          var block = (result.content || [])[0];
+          throw new Error((block && block.text) || "Request failed");
+        }
+        return result;
+      });
     },
-    updateModelContext: function (context) {
-      return request("ui/update-model-context", context || {});
+    // Saves the details, then posts a user message so the agent answers.
+    // If the chat cannot be reached, offers a retry that repeats only this.
+    tellAgent: function (text, details) {
+      var status = document.getElementById("status");
+      function send() {
+        return request("ui/update-model-context", {
+          content: [{ type: "text", text: text }],
+          structuredContent: details
+        }).then(function () {
+          return request("ui/message", {
+            role: "user",
+            content: [{ type: "text", text: text }]
+          });
+        }).then(function (result) {
+          if (result && result.isError) throw new Error("The message was not sent");
+        }).catch(function () {
+          var row = document.createElement("div");
+          row.style.marginTop = "8px";
+          var note = document.createElement("div");
+          note.className = "muted";
+          note.textContent = text + " The assistant has not been told yet.";
+          var retry = document.createElement("button");
+          retry.type = "button";
+          retry.className = "secondary";
+          retry.style.marginTop = "8px";
+          retry.textContent = "Tell the assistant";
+          retry.onclick = function () {
+            retry.disabled = true;
+            send().then(function () { row.remove(); });
+          };
+          row.appendChild(note);
+          row.appendChild(retry);
+          // Outside the status element, so a later status does not remove it.
+          status.parentNode.appendChild(row);
+        });
+      }
+      return send();
     },
     notifySize: reportSize,
     ready: function () {
       return request("ui/initialize", {
         protocolVersion: "2026-01-26",
         appCapabilities: { availableDisplayModes: ["inline"] },
-        clientInfo: { name: "medicine-mcp-app", version: "1.0.0" },
+        appInfo: { name: "medicine-mcp-app", version: "1.0.0" },
       }).then(function (result) {
         post({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
         return result;
@@ -222,6 +279,14 @@ const SHARED_STYLES = `
     cursor: pointer;
     background: var(--primary);
     color: var(--primary-fg);
+  }
+  button.secondary {
+    padding: 8px 12px;
+    background: transparent;
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    cursor: pointer;
   }
   button:disabled { opacity: 0.5; cursor: not-allowed; }
   .status { margin-top: 8px; font-size: 12px; }
@@ -521,19 +586,13 @@ export const ORDER_HTML = wrapHtml(
         var summary =
           "Order placed for " + name + " totaling " +
           formatAmount(order.total_amount != null ? order.total_amount : t.totalAmount) + ".";
-        return window.McpAppBridge.updateModelContext({
-          content: [{ type: "text", text: summary }],
-          structuredContent: {
-            uiComplete: true,
-            action: "medicine_ordered",
-            order_id: order.order_id,
-            name: name,
-            email: email,
-            total_amount: order.total_amount != null ? order.total_amount : t.totalAmount,
-            items: order.items || t.items
-          }
-        }).catch(function () {
-          // Order already succeeded; context sync is best-effort.
+        return window.McpAppBridge.tellAgent(summary, {
+          action: "medicine_ordered",
+          order_id: order.order_id,
+          name: name,
+          email: email,
+          total_amount: order.total_amount != null ? order.total_amount : t.totalAmount,
+          items: order.items || t.items
         });
       }).catch(function (err) {
         status.className = "status err";
